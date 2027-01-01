@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cleanroom: every Bazel build action in its own virtax machine</title>
+<meta name="description" content="cleanroom is a remote execution server for Bazel on virtax. Each build action runs in a fresh machine started from a warm point, with no way out of its network. The machine is removed when the action ends.">
+<meta property="og:title" content="cleanroom: every Bazel build action in its own virtax machine">
+<meta property="og:description" content="Remote execution for Bazel on virtax. One fresh machine per action, ready in about 150 ms from a warm point.">
+<meta property="og:image" content="https://cleanroom-virtax.vercel.app/assets/og.jpg">
+<meta property="og:url" content="https://cleanroom-virtax.vercel.app/">
+<link rel="canonical" href="https://cleanroom-virtax.vercel.app/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0a0c10">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<nav class="top">
+  <a class="brand" href="#"><span class="dot"></span>cleanroom</a>
+  <div class="links"><a href="#how">How it works</a><a href="#numbers">Numbers</a><a href="#run">Run it</a><a href="https://github.com/zkdobby/cleanroom">GitHub</a></div>
+  <a class="btn small" href="#video">Watch</a>
+</nav>
+<main>
+<section class="hero">
+  <p class="eyebrow">virtax holiday hackathon · team Dobby</p>
+  <h1>Every Bazel build action in its own virtax machine.</h1>
+  <p class="lead">cleanroom is a remote execution server. Bazel sends it each compile, link and test. cleanroom runs it in a fresh virtax machine that starts from a warm point in about 150 ms, with no way out of its network. The machine is removed when the action ends.</p>
+  <div class="cta"><a class="btn" href="#video">Watch the demo</a><a class="btn ghost" href="https://github.com/zkdobby/cleanroom">Read the code</a></div>
+  <figure class="hero-media"><video src="assets/dashboard.mp4" poster="assets/dashboard.jpg" autoplay muted loop playsinline preload="metadata" aria-label="The cleanroomd dashboard during a build of abseil-cpp"></video>
+  <figcaption>cleanroomd's dashboard during a build of abseil-cpp. Each tile is a machine.</figcaption></figure>
+</section>
+<section class="video" id="video">
+  <header><span class="num">00</span><h2>The demo</h2></header>
+  <p>Two minutes and 48 seconds. Every command in it ran for real on a one-node virtax cluster.</p>
+  <div class="yt" data-id="zJerNxHADXY" role="button" tabindex="0" aria-label="Play the demo video">
+    <img src="assets/og.jpg" alt="The cleanroom demo video" loading="lazy">
+    <span class="play"></span>
+  </div>
+</section>
+
+<section class="chapter" id="problem">
+  <header><span class="num">01</span><h2>The problem</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>A remote build server runs the steps of a build on other machines. Bazel calls each step an <em>action</em>: one compile, one link or one test.</p>
+<p>Most servers run actions in containers or in long-lived worker processes. The actions then share one kernel. A worker also keeps the files and processes of one action when the next one starts.</p>
+<p>That is fine for your own code. It is a risk for code you do not trust, such as a pull request from a stranger. A virtual machine for every action fixes it, but a normal VM takes seconds to boot before the first compile even begins.</p></div>
+    <div class="media">
+<div class="cards">
+  <div class="card"><b>One kernel</b><span>Containers on a worker share the host's kernel and its bugs.</span></div>
+  <div class="card"><b>Leftovers</b><span>A long-lived worker keeps files, caches and processes between actions.</span></div>
+  <div class="card"><b>Slow VMs</b><span>A fresh VM per action costs a boot and a cold toolchain.</span></div>
+</div></div>
+  </div>
+</section>
+
+<section class="chapter" id="how">
+  <header><span class="num">02</span><h2>How it works</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>Bazel already speaks the <a href="https://github.com/bazelbuild/remote-apis">Remote Execution API</a>. cleanroom is a server for it, so Bazel needs no plugin: one flag points it at <code>cleanroomd</code>.</p>
+<p><code>cleanroomd</code> drives virtax through its control API. Inside each build machine a small program, <code>cleanroom-runner</code>, runs the action. On each worker a cache, <code>cleanroom-cache</code>, hands the machine its input files and takes its outputs.</p>
+<h3>The life of one action</h3>
+<ol class="steps">
+  <li>Bazel uploads the files it lacks and asks <code>cleanroomd</code> to execute an action.</li>
+  <li><code>cleanroomd</code> writes a grant: a random token bound to one machine and to the files that action reads.</li>
+  <li>It takes a machine started from the toolchain's point and calls the runner through the virtax control API.</li>
+  <li>The runner fetches the inputs from the cache on its own worker, with the grant.</li>
+  <li>It runs the command and sends the outputs back through the cache.</li>
+  <li><code>cleanroomd</code> answers Bazel and removes the machine with its disk.</li>
+</ol></div>
+    <div class="media">
+<div class="flow">
+  <div class="node"><small>your laptop or CI</small><b>Bazel</b></div>
+  <div class="arrow">Remote Execution API</div>
+  <div class="node accent"><small>cmd/cleanroomd</small><b>cleanroomd</b></div>
+  <div class="arrow">virtax control API</div>
+  <div class="node"><small>virtax</small><b>points, machines, disks</b></div>
+  <div class="arrow">one per action</div>
+  <div class="pair">
+    <div class="node accent"><small>guest service</small><b>cleanroom-runner</b><span>inside each machine</span></div>
+    <div class="node accent"><small>host service</small><b>cleanroom-cache</b><span>on each worker</span></div>
+  </div>
+</div></div>
+  </div>
+</section>
+
+<section class="chapter" id="services">
+  <header><span class="num">03</span><h2>Two virtax services</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>virtax lets an operator add programs to a cluster in <code>cluster.toml</code>. A <em>host service</em> runs once on every worker and every machine reaches it at one address. A <em>guest service</em> runs inside each machine that is given it.</p>
+<p>cleanroom uses both. The cache is a host service at <code>169.254.77.1</code>, so a build machine always talks to the copy on its own worker. The runner is a guest service: <code>cleanroomd</code> calls it through the control API and the runner hears the moments before a capture and after a start from a point.</p></div>
+    <div class="media"><figure class="term code plain"><div class="bar"><i></i><i></i><i></i><span>cluster.toml</span></div><pre><span class="k">[[cluster.host_services]]</span>
+<span class="n">name</span> <span class="o">=</span> <span class="s2">&quot;cleanroom-cache&quot;</span>
+<span class="n">at</span> <span class="o">=</span> <span class="s2">&quot;169.254.77.1&quot;</span>
+<span class="n">image</span> <span class="o">=</span> <span class="s2">&quot;registry.example.com/team/cleanroom-cache:1&quot;</span>
+<span class="n">command</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;/cleanroom-cache&quot;</span><span class="p">]</span>
+<span class="n">config</span> <span class="o">=</span> <span class="p">{</span> <span class="n">upstream</span> <span class="p">=</span> <span class="s2">&quot;http://10.0.0.10:8981&quot;</span><span class="p">,</span> <span class="n">port</span> <span class="p">=</span> <span class="mi">80</span> <span class="p">}</span>
+<span class="n">variables</span> <span class="o">=</span> <span class="p">{</span> <span class="n">CLEANROOM_KEY</span> <span class="p">=</span> <span class="p">{</span> <span class="n">store</span> <span class="p">=</span> <span class="s2">&quot;sto_...&quot;</span><span class="p">,</span> <span class="n">name</span> <span class="p">=</span> <span class="s2">&quot;CLEANROOM_KEY&quot;</span> <span class="p">}</span> <span class="p">}</span>
+
+<span class="k">[[cluster.guest_services]]</span>
+<span class="n">name</span> <span class="o">=</span> <span class="s2">&quot;cleanroom-runner&quot;</span>
+<span class="n">image</span> <span class="o">=</span> <span class="s2">&quot;registry.example.com/team/cleanroom-runner:1&quot;</span>
+<span class="n">command</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;/cleanroom-runner&quot;</span><span class="p">]</span>
+<span class="n">hooks</span> <span class="o">=</span> <span class="p">[</span><span class="s2">&quot;before-capture&quot;</span><span class="p">,</span> <span class="s2">&quot;after-start-from-point&quot;</span><span class="p">]</span></pre></figure><figure class="term"><div class="bar"><i></i><i></i><i></i><span>virtax server</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">vx host-service list</span></span><span class="tl">NAME             ADDRESS       IMAGE</span><span class="tl hl">cleanroom-cache  169.254.77.1  10.0.2.2:5000/cleanroom/cache:dev3</span><span class="tl"><span class="tp">$</span> <span class="tc">vx guest-service list</span></span><span class="tl">NAME              IMAGE                                HOOKS</span><span class="tl hl">cleanroom-runner  10.0.2.2:5000/cleanroom/runner:dev6  before-capture, after-start-from-point</span></pre></figure></div>
+  </div>
+</section>
+
+<section class="chapter" id="template">
+  <header><span class="num">04</span><h2>A warm template</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>A virtax <em>point</em> is a snapshot of a running machine: its memory, its processors and its disks at one instant. A machine started from a point carries on where the point was.</p>
+<p>For each toolchain image, <code>cleanroomd</code> boots one template machine with the runner and runs a warm-up compile, so the compiler and the system headers sit in memory. Then it captures the machine as a point and pins the point to every worker.</p>
+<p>From then on every build machine starts from that point. Here a fresh <code>cleanroomd</code> makes the point and starts eight machines from it, each ready in under half a second while the others start beside it.</p></div>
+    <div class="media"><figure class="term"><div class="bar"><i></i><i></i><i></i><span>virtax server</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">cleanroom-lab start</span></span><span class="tl">05:00:43.119  TEMPLATE  making a disk from the image</span><span class="tl">05:00:44.166  TEMPLATE  warming: /bin/sh -c printf "#include &lt;string&gt;\n#include &lt;vector&gt;\n#include &lt;iostream&gt;\nint</span><span class="tl hl">05:00:44.808  TEMPLATE  point pnt_e1e07d32000b05e310bf ready, captured in 180 ms</span><span class="tl">05:00:45.342  FORK  machine mch_6e47ebcb4b56c604bff9 ready in 220 ms</span><span class="tl">05:00:45.351  FORK  machine mch_7811759ad6984bb2d5d6 ready in 229 ms</span><span class="tl">05:00:45.375  FORK  machine mch_f9556d5cbf2b806fd8b2 ready in 253 ms</span><span class="tl">05:00:45.418  FORK  machine mch_e4efeca14a185c63cf45 ready in 296 ms</span><span class="tl">05:00:45.452  FORK  machine mch_652cada1aa28803cf46a ready in 330 ms</span><span class="tl">05:00:45.459  FORK  machine mch_d273d88921bac962f4e7 ready in 337 ms</span><span class="tl">05:00:45.500  FORK  machine mch_ec8c247dc13b354689fc ready in 378 ms</span><span class="tl">05:00:45.524  FORK  machine mch_6eec727066604b3de812 ready in 402 ms</span></pre></figure></div>
+  </div>
+</section>
+
+<section class="chapter" id="fork">
+  <header><span class="num">05</span><h2>Start from a point</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>Starting a build machine is two calls to the virtax control API.</p>
+<p>First an instant copy of the point's boot disk. Disks in virtax are copy-on-write, so the copy takes no time and no space up front.</p>
+<p>Then a machine made from the point and the copy. It starts with the point's memory, so the runner is already listening and the toolchain is already in the page cache. Its only device is a net on a network whose egress is set to nothing.</p></div>
+    <div class="media"><figure class="term code"><div class="bar"><i></i><i></i><i></i><span>internal/vx/vx.go</span></div><pre><span><b>193</b>    <span class="c1">// 1. An instant copy-on-write copy of the point&#39;s boot disk.</span></span><span class="hl"><b>194</b>    <span class="nx">copied</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">c</span><span class="p">.</span><span class="nx">Disk</span><span class="p">.</span><span class="nx">Copy</span><span class="p">(</span><span class="nx">c</span><span class="p">.</span><span class="nx">Ctx</span><span class="p">(</span><span class="nx">ctx</span><span class="p">),</span> <span class="o">&amp;</span><span class="nx">diskpb</span><span class="p">.</span><span class="nx">CopyRequest</span><span class="p">{</span></span><span><b>195</b>        <span class="nx">Disk</span><span class="p">:</span>      <span class="nx">boot</span><span class="p">,</span></span><span><b>196</b>        <span class="nx">Described</span><span class="p">:</span> <span class="nx">Described</span><span class="p">(</span><span class="nx">name</span><span class="o">+</span><span class="s">&quot;-boot&quot;</span><span class="p">,</span> <span class="nx">labels</span><span class="p">),</span></span><span><b>197</b>    <span class="p">})</span></span><span><b>198</b>    <span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span></span><span><b>199</b>        <span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">fmt</span><span class="p">.</span><span class="nx">Errorf</span><span class="p">(</span><span class="s">&quot;copying the boot disk of %s: %w&quot;</span><span class="p">,</span> <span class="nx">point</span><span class="p">.</span><span class="nx">Id</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span></span><span><b>200</b>    <span class="p">}</span></span><span><b>201</b>    <span class="c1">// 2. A machine from the point and the copy: it starts with the point&#39;s memory.</span></span><span class="hl"><b>202</b>    <span class="nx">from</span> <span class="o">:=</span> <span class="o">&amp;</span><span class="nx">modelpb</span><span class="p">.</span><span class="nx">FromPoint</span><span class="p">{</span><span class="nx">Point</span><span class="p">:</span> <span class="nx">point</span><span class="p">.</span><span class="nx">Id</span><span class="p">,</span> <span class="nx">Disk</span><span class="p">:</span> <span class="nx">copied</span><span class="p">.</span><span class="nx">Id</span><span class="p">}</span></span><span class="hl"><b>203</b>    <span class="nx">m</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">c</span><span class="p">.</span><span class="nx">Machine</span><span class="p">.</span><span class="nx">Create</span><span class="p">(</span><span class="nx">c</span><span class="p">.</span><span class="nx">Ctx</span><span class="p">(</span><span class="nx">ctx</span><span class="p">),</span> <span class="o">&amp;</span><span class="nx">machinepb</span><span class="p">.</span><span class="nx">CreateRequest</span><span class="p">{</span></span><span class="hl"><b>204</b>        <span class="nx">Start</span><span class="p">:</span>     <span class="o">&amp;</span><span class="nx">modelpb</span><span class="p">.</span><span class="nx">Start</span><span class="p">{</span><span class="nx">From</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">modelpb</span><span class="p">.</span><span class="nx">Start_Point</span><span class="p">{</span><span class="nx">Point</span><span class="p">:</span> <span class="nx">from</span><span class="p">}},</span></span><span><b>205</b>        <span class="nx">Described</span><span class="p">:</span> <span class="nx">Described</span><span class="p">(</span><span class="nx">name</span><span class="p">,</span> <span class="nx">labels</span><span class="p">),</span></span><span><b>206</b>        <span class="nx">Devices</span><span class="p">:</span>   <span class="nx">devices</span><span class="p">,</span></span><span><b>207</b>    <span class="p">})</span></span></pre></figure></div>
+  </div>
+</section>
+
+<section class="chapter" id="bazel">
+  <header><span class="num">06</span><h2>One flag in Bazel</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>The example workspace has a <code>cleanroom</code> config. Eight of its targets write the name of the machine they ran in. One tries to open a connection to <code>1.1.1.1:443</code>.</p>
+<p>The eight files name eight different machines. The connection finds no route out, because the build machines' network lets nothing leave.</p></div>
+    <div class="media"><figure class="term code plain"><div class="bar"><i></i><i></i><i></i><span>.bazelrc</span></div><pre><span class="n">build</span><span class="err">:</span><span class="n">cleanroom</span> <span class="n">--remote_executor</span><span class="o">=</span><span class="err">grpc://cleanroomd.example.com:</span><span class="mi">8980</span>
+<span class="n">build</span><span class="err">:</span><span class="n">cleanroom</span> <span class="n">--remote_default_exec_properties</span><span class="o">=</span><span class="err">container-image=docker://registry.example.com/team/toolchain:ubuntu</span><span class="mf">24.04</span>
+<span class="n">build</span><span class="err">:</span><span class="n">cleanroom</span> <span class="n">--jobs</span><span class="o">=</span><span class="mi">64</span>
+<span class="n">build</span><span class="err">:</span><span class="n">cleanroom</span> <span class="n">--incompatible_strict_action_env</span></pre></figure><figure class="term"><div class="bar"><i></i><i></i><i></i><span>laptop</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">bazel build --config=cleanroom --noremote_accept_cached //:hello //:where //:egress</span></span><span class="tl">INFO: Invocation ID: 71f7e217-4546-451a-aff0-88dc8ff0e352</span><span class="tl">INFO: Analyzed 3 targets (73 packages loaded, 497 targets configured).</span><span class="tl">INFO: Found 3 targets...</span><span class="tl">INFO: Elapsed time: 3.355s, Critical Path: 3.18s</span><span class="tl hl">INFO: 16 processes: 4 internal, 12 remote.</span><span class="tl">INFO: Build completed successfully, 16 total actions</span><span class="tl"><span class="tp">$</span> <span class="tc">cat bazel-bin/where_*.txt bazel-bin/egress.txt</span></span><span class="tl">action 0 ran in cleanroom-37ce76-14-3d330f, kernel 6.18.66</span><span class="tl">action 1 ran in cleanroom-37ce76-2-6279e6, kernel 6.18.66</span><span class="tl">action 2 ran in cleanroom-37ce76-3-141048, kernel 6.18.66</span><span class="tl">action 3 ran in cleanroom-37ce76-1-9309d2, kernel 6.18.66</span><span class="tl">action 4 ran in cleanroom-37ce76-4-2b3568, kernel 6.18.66</span><span class="tl">action 5 ran in cleanroom-37ce76-5-6b2141, kernel 6.18.66</span><span class="tl">action 6 ran in cleanroom-37ce76-6-0394cc, kernel 6.18.66</span><span class="tl">action 7 ran in cleanroom-37ce76-8-47d323, kernel 6.18.66</span><span class="tl hl">no route out: 1.1.1.1:443 is blocked</span></pre></figure></div>
+  </div>
+</section>
+
+<section class="chapter" id="build">
+  <header><span class="num">07</span><h2>A real build</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>This is <a href="https://github.com/abseil/abseil-cpp">abseil-cpp</a> built from scratch through cleanroom, recorded from the dashboard of <code>cleanroomd</code>.</p>
+<p>Each tile is a machine. <span class="key amber">Yellow</span> is starting from the point, <span class="key blue">blue</span> is warm and waiting, <span class="key green">green</span> is running an action and <span class="key grey">grey</span> has been removed. No machine runs two actions.</p></div>
+    <div class="media">
+<figure class="shot"><video src="assets/machines.mp4" poster="assets/machines.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Build machines on the cleanroomd dashboard during an abseil-cpp build"></video>
+<figcaption>The build machines panel during the abseil-cpp build.</figcaption></figure></div>
+  </div>
+</section>
+
+<section class="chapter" id="numbers">
+  <header><span class="num">08</span><h2>Numbers</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>Measured on one virtax 0.1.29 server inside a VM with nested KVM on a laptop (Intel Core Ultra 9 185H, 12 processors and 14 GiB for the server). Bare-metal workers will be faster.</p>
+<p><code>cleanroomd --bench 5</code> starts five machines each way, one at a time. It runs the same first <code>g++ -O2</code> compile in each. Ready means the runner inside answers a call.</p>
+<p>In a full abseil-cpp run with 16 build machines, 1,300 actions ran in 1,319 machines from one point. Under that load the worker's scheduling takes most of a start. The virtax calls themselves stay fast.</p></div>
+    <div class="media">
+<div class="stats">
+  <div class="stat"><b>154 ms</b><span>a machine from the warm point is ready</span></div>
+  <div class="stat"><b>992 ms</b><span>a machine booted from the image is ready</span></div>
+  <div class="stat"><b>24 ms</b><span>copy the boot disk and create the machine, median under load</span></div>
+  <div class="stat"><b>1,319</b><span>machines started and removed for 1,300 actions</span></div>
+</div>
+<details><summary>The benchmark output</summary><figure class="term"><div class="bar"><i></i><i></i><i></i><span>virtax server</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">cleanroom-lab bench 5</span></span><span class="tl">start  machine                      ready (ms)   first g++ (ms) total (ms)</span><span class="tl">image  mch_f837602eae141770f1f7         1108.0            670.0     1778.0</span><span class="tl">point  mch_5286e32d4fca33c3ce6c          137.9            605.2      743.1</span><span class="tl">image  mch_4ae68469436104859a7b          965.6            598.7     1564.3</span><span class="tl">point  mch_a3ff679d4246c7b818d6          146.4            604.0      750.4</span><span class="tl">image  mch_9b6b2beb745037144fb7          984.8            649.6     1634.4</span><span class="tl">point  mch_a28203147a47746cd642          153.1            656.3      809.4</span><span class="tl">image  mch_3d78b6396a52c3cf1a23          914.7            642.5     1557.3</span><span class="tl">point  mch_87af6b6fef89392b3e5b          168.4            610.8      779.2</span><span class="tl">image  mch_b1627f20fcc70d2eab3a          987.5            638.3     1625.8</span><span class="tl">point  mch_27c54805c02809b4ff72          164.8            608.7      773.5</span><span class="tl">&nbsp;</span><span class="tl hl">mean from image        992.1            639.8     1632.0</span><span class="tl hl">mean from point        154.1            617.0      771.1</span></pre></figure></details>
+<details><summary>The full abseil-cpp run</summary><figure class="term"><div class="bar"><i></i><i></i><i></i><span>virtax server</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">cleanroom-lab summary run3-1gib-grow.log --until 2026-12-31T19:37:30</span></span><span class="tl">from 2026-12-31T19:10:02.422413405Z to 2026-12-31T19:37:26.391494916Z</span><span class="tl hl">machines forked 1319, removed 1446; actions run 1300, failed 0; cache hits 0; errors 0</span><span class="tl">milliseconds:</span><span class="tl">  fork, in all                 p50    1122.6   p90    1519.8   max    2460.1</span><span class="tl hl">    copy disk and create       p50      24.2   p90      53.0   max     127.2</span><span class="tl">    until running              p50    1036.7   p90    1417.7   max    2337.3</span><span class="tl">    until the runner answers   p50      57.7   p90     125.5   max     613.1</span><span class="tl">  action, call to answer       p50    3993.0   p90   21852.2   max  202638.5</span><span class="tl">    lay out inputs             p50     617.4   p90    1635.4   max    7294.7</span><span class="tl">    run the command            p50    2375.3   p90   19955.0   max  200354.2</span><span class="tl">    upload outputs             p50      21.8   p90      85.6   max     765.7</span><span class="tl">  waiting for a machine        p50   27831.3   p90   78224.2   max  104064.9</span><span class="tl">  files fetched from the cache per action: p50 83, max 373</span></pre></figure></details></div>
+  </div>
+</section>
+
+<section class="chapter" id="memory">
+  <header><span class="num">09</span><h2>Out of memory</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>Some compiles need more memory than a small machine has. The <code>hungry</code> target holds 3 GiB in a 2 GiB machine, so the machine's kernel kills it.</p>
+<p>The runner reports the kill. <code>cleanroomd</code> starts a new machine from the same point and grows it to 4 GiB with virtax's live resize while it runs. The template was made with room to grow. Every machine from its point keeps that room. The action then passes.</p>
+<p>A command that runs its machine out of memory without a kill is caught too. The runner ends it when the machine keeps reading pages back from disk. Then it runs again in a larger machine.</p></div>
+    <div class="media"><figure class="term"><div class="bar"><i></i><i></i><i></i><span>laptop</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">bazel clean &amp;&amp; bazel build --config=cleanroom --noremote_accept_cached //:hungry</span></span><span class="tl">INFO: Starting clean (this may take a while). Use --async if the clean takes more than several minutes.</span><span class="tl">INFO: Invocation ID: d7d0c1e2-9b90-4b77-bf27-ac1423e9c22b</span><span class="tl">INFO: Analyzed target //:hungry (6 packages loaded, 8 targets configured).</span><span class="tl">INFO: Found 1 target...</span><span class="tl">Target //:hungry up-to-date:</span><span class="tl">  bazel-bin/hungry.txt</span><span class="tl">INFO: Elapsed time: 15.894s, Critical Path: 15.77s</span><span class="tl">INFO: 2 processes: 1 internal, 1 remote.</span><span class="tl">INFO: Build completed successfully, 2 total actions</span><span class="tl"><span class="tp">$</span> <span class="tc">cat bazel-bin/hungry.txt</span></span><span class="tl hl">held 3072 MiB</span></pre></figure><figure class="term"><div class="bar"><i></i><i></i><i></i><span>virtax server</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">N=2 cleanroom-lab events grow resize</span></span><span class="tl hl">05:01:25.874  GROW  mch_4cbc776155e5c1dca95c  the kernel killed the command for lack of memory: running it again with 4096 MiB in place of 2048 MiB</span><span class="tl hl">05:01:25.878  RESIZE  mch_d361c407314b1f023292  1 cpu, 4096 MiB (4 ms)</span></pre></figure></div>
+  </div>
+</section>
+
+<section class="chapter" id="grants">
+  <header><span class="num">10</span><h2>Who is calling</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>A build machine reads its inputs from the cache on its worker. The cache trusts nothing the machine says about itself.</p>
+<p>For every connection it asks the worker <code>WhoIs</code>: which machine owns the address the connection comes from. A grant names one machine and the files of one action. The cache serves a file only when the grant belongs to the calling machine and the action reads that file.</p>
+<p>The <code>snoop</code> target asks the cache for a file with a grant it made up. It gets <code>403 Forbidden</code>.</p></div>
+    <div class="media"><figure class="term code"><div class="bar"><i></i><i></i><i></i><span>cmd/cleanroom-cache/main.go</span></div><pre><span><b>153</b><span class="kd">func</span> <span class="p">(</span><span class="nx">c</span> <span class="o">*</span><span class="nx">cache</span><span class="p">)</span> <span class="nx">authorize</span><span class="p">(</span><span class="nx">r</span> <span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="p">(</span><span class="o">*</span><span class="nx">grant</span><span class="p">.</span><span class="nx">Grant</span><span class="p">,</span> <span class="o">*</span><span class="nx">caller</span><span class="p">,</span> <span class="kt">int</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span></span><span><b>154</b>    <span class="c1">// The machine behind the connection, as the worker&#39;s WhoIs named it.</span></span><span class="hl"><b>155</b>    <span class="nx">who</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">r</span><span class="p">.</span><span class="nx">Context</span><span class="p">().</span><span class="nx">Value</span><span class="p">(</span><span class="nx">callerKey</span><span class="p">{}).(</span><span class="o">*</span><span class="nx">caller</span><span class="p">)</span></span><span><b>156</b>    <span class="k">if</span> <span class="nx">who</span> <span class="o">==</span> <span class="kc">nil</span> <span class="p">{</span></span><span><b>157</b>        <span class="nx">err</span> <span class="o">:=</span> <span class="nx">errors</span><span class="p">.</span><span class="nx">New</span><span class="p">(</span><span class="s">&quot;the caller is no machine on this worker&quot;</span><span class="p">)</span></span><span><b>158</b>        <span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">http</span><span class="p">.</span><span class="nx">StatusForbidden</span><span class="p">,</span> <span class="nx">err</span></span><span><b>159</b>    <span class="p">}</span></span><span><b>160</b>    <span class="nx">token</span> <span class="o">:=</span> <span class="nx">r</span><span class="p">.</span><span class="nx">Header</span><span class="p">.</span><span class="nx">Get</span><span class="p">(</span><span class="nx">grant</span><span class="p">.</span><span class="nx">Header</span><span class="p">)</span></span><span><b>161</b>    <span class="k">if</span> <span class="nx">token</span> <span class="o">==</span> <span class="s">&quot;&quot;</span> <span class="p">{</span></span><span><b>162</b>        <span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">who</span><span class="p">,</span> <span class="nx">http</span><span class="p">.</span><span class="nx">StatusUnauthorized</span><span class="p">,</span> <span class="nx">errors</span><span class="p">.</span><span class="nx">New</span><span class="p">(</span><span class="s">&quot;no grant&quot;</span><span class="p">)</span></span><span><b>163</b>    <span class="p">}</span></span><span><b>164</b>    <span class="c1">// cleanroomd knows every grant it gave: one machine, one action&#39;s files.</span></span><span><b>165</b>    <span class="nx">g</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">c</span><span class="p">.</span><span class="nx">grant</span><span class="p">(</span><span class="nx">r</span><span class="p">.</span><span class="nx">Context</span><span class="p">(),</span> <span class="nx">token</span><span class="p">)</span></span><span><b>166</b>    <span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span></span><span><b>167</b>        <span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">who</span><span class="p">,</span> <span class="nx">http</span><span class="p">.</span><span class="nx">StatusForbidden</span><span class="p">,</span> <span class="nx">err</span></span><span><b>168</b>    <span class="p">}</span></span><span class="hl"><b>169</b>    <span class="k">if</span> <span class="nx">g</span><span class="p">.</span><span class="nx">Machine</span> <span class="o">!=</span> <span class="nx">who</span><span class="p">.</span><span class="nx">machine</span> <span class="p">{</span></span><span class="hl"><b>170</b>        <span class="nx">err</span> <span class="o">:=</span> <span class="nx">fmt</span><span class="p">.</span><span class="nx">Errorf</span><span class="p">(</span><span class="s">&quot;the grant is for %s, and %s calls&quot;</span><span class="p">,</span> <span class="nx">g</span><span class="p">.</span><span class="nx">Machine</span><span class="p">,</span> <span class="nx">who</span><span class="p">.</span><span class="nx">machine</span><span class="p">)</span></span><span><b>171</b>        <span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">who</span><span class="p">,</span> <span class="nx">http</span><span class="p">.</span><span class="nx">StatusForbidden</span><span class="p">,</span> <span class="nx">err</span></span><span><b>172</b>    <span class="p">}</span></span><span><b>173</b>    <span class="k">return</span> <span class="nx">g</span><span class="p">,</span> <span class="nx">who</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="kc">nil</span></span><span><b>174</b><span class="p">}</span></span></pre></figure><figure class="term"><div class="bar"><i></i><i></i><i></i><span>laptop</span></div><pre><span class="tl"><span class="tp">$</span> <span class="tc">bazel build --config=cleanroom --noremote_accept_cached //:snoop</span></span><span class="tl">INFO: Invocation ID: d835168a-984e-4db2-8728-c5fb4b01de09</span><span class="tl">INFO: Analyzed target //:snoop (0 packages loaded, 1 target configured).</span><span class="tl">INFO: Found 1 target...</span><span class="tl">Target //:snoop up-to-date:</span><span class="tl">  bazel-bin/snoop.txt</span><span class="tl">INFO: Elapsed time: 0.119s, Critical Path: 0.07s</span><span class="tl">INFO: 2 processes: 1 internal, 1 remote.</span><span class="tl">INFO: Build completed successfully, 2 total actions</span><span class="tl"><span class="tp">$</span> <span class="tc">cat bazel-bin/snoop.txt</span></span><span class="tl hl">HTTP/1.0 403 Forbidden</span><span class="tl">cleanroomd does not know the grant: 404 Not Found no such grant</span></pre></figure></div>
+  </div>
+</section>
+
+<section class="chapter" id="virtax">
+  <header><span class="num">11</span><h2>What it uses of virtax</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>Every part of cleanroom is built on virtax's four primitives and its two extension points.</p></div>
+    <div class="media">
+<table class="uses">
+  <tr><th>virtax</th><th>In cleanroom</th></tr>
+  <tr><td>Disk from an OCI image</td><td>The template's boot disk, one per toolchain image</td></tr>
+  <tr><td>Point and pin</td><td>The warmed template, captured once and pinned to every worker</td></tr>
+  <tr><td>Start from a point</td><td>A copy of the boot disk and a new machine for every action</td></tr>
+  <tr><td>Live resize</td><td>More processors or memory for an action that asks for them or runs out</td></tr>
+  <tr><td>Network with no egress</td><td>Every build machine, on one network with egress <code>nothing</code></td></tr>
+  <tr><td>Guest service and Inside/Call</td><td>The runner and the way <code>cleanroomd</code> talks to it</td></tr>
+  <tr><td>Host service, WhoIs and a secret</td><td>The cache beside the machines and the key it shares with <code>cleanroomd</code></td></tr>
+  <tr><td>Labels and listing</td><td>Templates found again after a restart, leftovers removed at start</td></tr>
+</table></div>
+  </div>
+</section>
+
+<section class="chapter" id="run">
+  <header><span class="num">12</span><h2>Run it</h2></header>
+  <div class="cols">
+    <div class="text">
+<p>You need a virtax cluster of 0.1.29 or later (one server is enough), a registry the workers can reach, Go, Docker and Bazel. The <a href="https://github.com/zkdobby/cleanroom#run-it">README</a> has every step.</p>
+<ol class="steps">
+  <li>Build the three static programs and push the runner, cache and toolchain images.</li>
+  <li>Save the cache key as a virtax secret.</li>
+  <li>Add the two services to <code>cluster.toml</code> and run <code>virtax-install up</code>.</li>
+  <li>Start <code>cleanroomd</code>, then build with <code>bazel build --config=cleanroom</code>.</li>
+</ol>
+<p class="note">cleanroom keeps its store on one disk with no eviction yet. One <code>cleanroomd</code> serves a build. The README says where it stops.</p></div>
+    <div class="media">
+<a class="repo" href="https://github.com/zkdobby/cleanroom"><span>github.com/zkdobby/cleanroom</span><b>Read the code</b></a></div>
+  </div>
+</section>
+</main>
+<footer>
+  <p><b>cleanroom</b> is open source under Apache-2.0. Built for the <a href="https://virtax.dev/hackathon/">virtax holiday hackathon</a> by team Dobby.</p>
+  <p class="dim"><a href="https://github.com/zkdobby/cleanroom">Source</a> · <a href="https://youtu.be/zJerNxHADXY">Video</a> · <a href="https://virtax.dev">virtax</a></p>
+</footer>
+<script src="assets/site.js" defer></script>
+</body>
+</html>

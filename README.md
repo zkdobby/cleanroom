@@ -2,6 +2,7 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0F766E,100:2563EB&height=200&section=header&text=cleanroom&fontSize=60&fontColor=ffffff&animation=fadeIn&desc=Every%20build%20action%20in%20a%20fresh%20virtax%20machine&descAlignY=62&descSize=18" alt="cleanroom banner" width="100%"/>
 
+<a href="https://cleanroom-virtax.vercel.app"><img src="https://img.shields.io/badge/Demo_site-Open-0F766E?style=for-the-badge&logo=vercel&logoColor=white" alt="Demo site"/></a>
 <a href="https://youtu.be/zJerNxHADXY"><img src="https://img.shields.io/badge/Demo_video-Watch-2563EB?style=for-the-badge&logo=youtube&logoColor=white" alt="Demo video"/></a>
 <a href="https://virtax.dev/hackathon/"><img src="https://img.shields.io/badge/virtax_holiday_hackathon-2026-F59E0B?style=for-the-badge" alt="virtax holiday hackathon"/></a>
 <img src="https://img.shields.io/badge/License-Apache--2.0-555555?style=for-the-badge" alt="License"/>
@@ -12,7 +13,7 @@
 
 </div>
 
-The [demo video](https://youtu.be/zJerNxHADXY) (2 minutes 48 seconds) shows every part below running on a one-node virtax cluster.
+The [demo video](https://youtu.be/zJerNxHADXY) (2 minutes 48 seconds) shows every part below running on a one-node virtax cluster. The [demo site](https://cleanroom-virtax.vercel.app) tells the same story one step at a time, with the real terminal output of each step.
 
 ## The problem
 
@@ -217,7 +218,8 @@ internal/dashboard/      the live page of machines and actions
 proto/cleanroom/v1/      the runner's own operations
 deploy/                  Dockerfiles for the two services and the toolchain, cluster.toml lines
 examples/hello/          a Bazel workspace that shows isolation, egress, memory regrowth and grants
-scripts/                 code generation and a summary of cleanroomd's log
+scripts/                 code generation, a summary of cleanroomd's log and the site generator
+site/                    the demo site (built by scripts/build-site.py)
 third_party/             the virtax API protos
 ```
 
