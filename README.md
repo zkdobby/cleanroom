@@ -2,7 +2,7 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0F766E,100:2563EB&height=200&section=header&text=cleanroom&fontSize=60&fontColor=ffffff&animation=fadeIn&desc=Every%20build%20action%20in%20a%20fresh%20virtax%20machine&descAlignY=62&descSize=18" alt="cleanroom banner" width="100%"/>
 
-<a href="https://youtu.be/ooa7e3W1e6Q"><img src="https://img.shields.io/badge/Demo_video-Watch-2563EB?style=for-the-badge&logo=youtube&logoColor=white" alt="Demo video"/></a>
+<a href="https://youtu.be/zJerNxHADXY"><img src="https://img.shields.io/badge/Demo_video-Watch-2563EB?style=for-the-badge&logo=youtube&logoColor=white" alt="Demo video"/></a>
 <a href="https://virtax.dev/hackathon/"><img src="https://img.shields.io/badge/virtax_holiday_hackathon-2026-F59E0B?style=for-the-badge" alt="virtax holiday hackathon"/></a>
 <img src="https://img.shields.io/badge/License-Apache--2.0-555555?style=for-the-badge" alt="License"/>
 
@@ -12,7 +12,7 @@
 
 </div>
 
-The [demo video](https://youtu.be/ooa7e3W1e6Q) (2 minutes 49 seconds) shows every part below running on a one-node virtax cluster.
+The [demo video](https://youtu.be/zJerNxHADXY) (2 minutes 48 seconds) shows every part below running on a one-node virtax cluster.
 
 ## The problem
 
@@ -99,8 +99,8 @@ Measured on the lab this was built on: one virtax 0.1.29 server inside a QEMU VM
 
 | Started from | Ready (mean) | First compile (mean) | Total (mean) |
 |---|---|---|---|
-| The image's disk, booted | 1,090 ms | 699 ms | 1,789 ms |
-| The template point | 157 ms | 675 ms | 833 ms |
+| The image's disk, booted | 992 ms | 640 ms | 1,632 ms |
+| The template point | 154 ms | 617 ms | 771 ms |
 
 **A whole build.** `bazel build --config=cleanroom --noremote_accept_cached //absl/...` on [abseil-cpp](https://github.com/abseil/abseil-cpp), with 16 build machines of 1 GiB on the 12 processors: 1,300 actions ran remotely, each in its own machine. cleanroomd started 1,319 machines from one point and removed them all. Three compiles that the kernel killed for lack of memory ran again in machines grown to 2 GiB.
 
@@ -113,7 +113,7 @@ Measured on the lab this was built on: one virtax 0.1.29 server inside a QEMU VM
 | Upload the outputs | 22 ms | 86 ms |
 | Grow a running machine to 2 or 4 GiB (live resize) | 5 to 35 ms | |
 
-On a quiet worker a machine from the point is ready in about 160 ms. Under load most of the start is the worker scheduling the new machine's processor next to 15 busy ones.
+On a quiet worker a machine from the point is ready in about 150 ms. Under load most of the start is the worker scheduling the new machine's processor next to 15 busy ones.
 
 ## Security model
 
