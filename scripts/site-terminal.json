@@ -1,0 +1,105 @@
+{
+ "vx host-service list": [
+  "NAME             ADDRESS       IMAGE",
+  "cleanroom-cache  169.254.77.1  10.0.2.2:5000/cleanroom/cache:dev3"
+ ],
+ "vx guest-service list": [
+  "NAME              IMAGE                                HOOKS",
+  "cleanroom-runner  10.0.2.2:5000/cleanroom/runner:dev6  before-capture, after-start-from-point"
+ ],
+ "cleanroom-lab start": [
+  "05:00:43.119  TEMPLATE  making a disk from the image",
+  "05:00:44.166  TEMPLATE  warming: /bin/sh -c printf \"#include <string>\\n#include <vector>\\n#include <iostream>\\nint",
+  "05:00:44.808  TEMPLATE  point pnt_e1e07d32000b05e310bf ready, captured in 180 ms",
+  "05:00:45.342  FORK  machine mch_6e47ebcb4b56c604bff9 ready in 220 ms",
+  "05:00:45.351  FORK  machine mch_7811759ad6984bb2d5d6 ready in 229 ms",
+  "05:00:45.375  FORK  machine mch_f9556d5cbf2b806fd8b2 ready in 253 ms",
+  "05:00:45.418  FORK  machine mch_e4efeca14a185c63cf45 ready in 296 ms",
+  "05:00:45.452  FORK  machine mch_652cada1aa28803cf46a ready in 330 ms",
+  "05:00:45.459  FORK  machine mch_d273d88921bac962f4e7 ready in 337 ms",
+  "05:00:45.500  FORK  machine mch_ec8c247dc13b354689fc ready in 378 ms",
+  "05:00:45.524  FORK  machine mch_6eec727066604b3de812 ready in 402 ms"
+ ],
+ "bazel build --config=cleanroom --noremote_accept_cached //:hello //:where //:egress": [
+  "INFO: Invocation ID: 71f7e217-4546-451a-aff0-88dc8ff0e352",
+  "INFO: Analyzed 3 targets (73 packages loaded, 497 targets configured).",
+  "INFO: Found 3 targets...",
+  "INFO: Elapsed time: 3.355s, Critical Path: 3.18s",
+  "INFO: 16 processes: 4 internal, 12 remote.",
+  "INFO: Build completed successfully, 16 total actions"
+ ],
+ "cat bazel-bin/where_*.txt bazel-bin/egress.txt": [
+  "action 0 ran in cleanroom-37ce76-14-3d330f, kernel 6.18.66",
+  "action 1 ran in cleanroom-37ce76-2-6279e6, kernel 6.18.66",
+  "action 2 ran in cleanroom-37ce76-3-141048, kernel 6.18.66",
+  "action 3 ran in cleanroom-37ce76-1-9309d2, kernel 6.18.66",
+  "action 4 ran in cleanroom-37ce76-4-2b3568, kernel 6.18.66",
+  "action 5 ran in cleanroom-37ce76-5-6b2141, kernel 6.18.66",
+  "action 6 ran in cleanroom-37ce76-6-0394cc, kernel 6.18.66",
+  "action 7 ran in cleanroom-37ce76-8-47d323, kernel 6.18.66",
+  "no route out: 1.1.1.1:443 is blocked"
+ ],
+ "cleanroom-lab summary run3-1gib-grow.log --until 2026-12-31T19:37:30": [
+  "from 2026-12-31T19:10:02.422413405Z to 2026-12-31T19:37:26.391494916Z",
+  "machines forked 1319, removed 1446; actions run 1300, failed 0; cache hits 0; errors 0",
+  "milliseconds:",
+  "  fork, in all                 p50    1122.6   p90    1519.8   max    2460.1",
+  "    copy disk and create       p50      24.2   p90      53.0   max     127.2",
+  "    until running              p50    1036.7   p90    1417.7   max    2337.3",
+  "    until the runner answers   p50      57.7   p90     125.5   max     613.1",
+  "  action, call to answer       p50    3993.0   p90   21852.2   max  202638.5",
+  "    lay out inputs             p50     617.4   p90    1635.4   max    7294.7",
+  "    run the command            p50    2375.3   p90   19955.0   max  200354.2",
+  "    upload outputs             p50      21.8   p90      85.6   max     765.7",
+  "  waiting for a machine        p50   27831.3   p90   78224.2   max  104064.9",
+  "  files fetched from the cache per action: p50 83, max 373"
+ ],
+ "cleanroom-lab bench 5": [
+  "start  machine                      ready (ms)   first g++ (ms) total (ms)",
+  "image  mch_f837602eae141770f1f7         1108.0            670.0     1778.0",
+  "point  mch_5286e32d4fca33c3ce6c          137.9            605.2      743.1",
+  "image  mch_4ae68469436104859a7b          965.6            598.7     1564.3",
+  "point  mch_a3ff679d4246c7b818d6          146.4            604.0      750.4",
+  "image  mch_9b6b2beb745037144fb7          984.8            649.6     1634.4",
+  "point  mch_a28203147a47746cd642          153.1            656.3      809.4",
+  "image  mch_3d78b6396a52c3cf1a23          914.7            642.5     1557.3",
+  "point  mch_87af6b6fef89392b3e5b          168.4            610.8      779.2",
+  "image  mch_b1627f20fcc70d2eab3a          987.5            638.3     1625.8",
+  "point  mch_27c54805c02809b4ff72          164.8            608.7      773.5",
+  "",
+  "mean from image        992.1            639.8     1632.0",
+  "mean from point        154.1            617.0      771.1"
+ ],
+ "bazel clean && bazel build --config=cleanroom --noremote_accept_cached //:hungry": [
+  "INFO: Starting clean (this may take a while). Use --async if the clean takes more than several minutes.",
+  "INFO: Invocation ID: d7d0c1e2-9b90-4b77-bf27-ac1423e9c22b",
+  "INFO: Analyzed target //:hungry (6 packages loaded, 8 targets configured).",
+  "INFO: Found 1 target...",
+  "Target //:hungry up-to-date:",
+  "  bazel-bin/hungry.txt",
+  "INFO: Elapsed time: 15.894s, Critical Path: 15.77s",
+  "INFO: 2 processes: 1 internal, 1 remote.",
+  "INFO: Build completed successfully, 2 total actions"
+ ],
+ "cat bazel-bin/hungry.txt": [
+  "held 3072 MiB"
+ ],
+ "N=2 cleanroom-lab events grow resize": [
+  "05:01:25.874  GROW  mch_4cbc776155e5c1dca95c  the kernel killed the command for lack of memory: running it again with 4096 MiB in place of 2048 MiB",
+  "05:01:25.878  RESIZE  mch_d361c407314b1f023292  1 cpu, 4096 MiB (4 ms)"
+ ],
+ "bazel build --config=cleanroom --noremote_accept_cached //:snoop": [
+  "INFO: Invocation ID: d835168a-984e-4db2-8728-c5fb4b01de09",
+  "INFO: Analyzed target //:snoop (0 packages loaded, 1 target configured).",
+  "INFO: Found 1 target...",
+  "Target //:snoop up-to-date:",
+  "  bazel-bin/snoop.txt",
+  "INFO: Elapsed time: 0.119s, Critical Path: 0.07s",
+  "INFO: 2 processes: 1 internal, 1 remote.",
+  "INFO: Build completed successfully, 2 total actions"
+ ],
+ "cat bazel-bin/snoop.txt": [
+  "HTTP/1.0 403 Forbidden",
+  "cleanroomd does not know the grant: 404 Not Found no such grant"
+ ]
+}
