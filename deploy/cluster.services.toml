@@ -1,0 +1,26 @@
+# Add these tables to your cluster.toml and run `virtax-install up cluster.toml`.
+# Replace the images with the ones you pushed. Set `upstream` to the address where the workers reach
+# cleanroomd's cache port. Set `store` to the id of the secret store that holds CLEANROOM_KEY.
+
+# The cache beside the build machines: one copy on every worker, at one address.
+[[cluster.host_services]]
+name = "cleanroom-cache"
+at = "169.254.77.1"
+image = "registry.example.com/team/cleanroom-cache:1"
+command = ["/cleanroom-cache"]
+config = { upstream = "http://10.0.0.10:8981", port = 80 }
+variables = { CLEANROOM_KEY = { store = "sto_...", name = "CLEANROOM_KEY" } }
+
+# The runner inside every build machine.
+[[cluster.guest_services]]
+name = "cleanroom-runner"
+image = "registry.example.com/team/cleanroom-runner:1"
+command = ["/cleanroom-runner"]
+hooks = ["before-capture", "after-start-from-point"]
+keeps = "/tmp/cleanroom"
+
+# Build machines are many and small. Let each worker promise more memory than it has. Give it a
+# file to put cold pages in.
+# [cluster.worker]
+# overcommit = 3.0
+# put_away = { file = "/var/lib/virtax/put-away", size = "24GiB" }

@@ -1,0 +1,275 @@
+syntax = "proto3";
+
+package virtax.files;
+
+import "google/protobuf/timestamp.proto";
+
+service Files {
+  rpc Read(ReadRequest) returns (stream .virtax.files.Read);
+  rpc Write(stream WriteRequest) returns (Entry);
+  rpc Stat(StatRequest) returns (Entry);
+  rpc List(ListRequest) returns (stream Entry);
+  rpc Mkdir(MkdirRequest) returns (Entry);
+  rpc Remove(RemoveRequest) returns (RemoveAnswer);
+  rpc Rename(RenameRequest) returns (Entry);
+  rpc Realpath(RealpathRequest) returns (RealpathAnswer);
+  // A regular file opened once and read at the offsets asked, in any order,
+  // for as long as the call lasts: first its entry, then the bytes of each
+  // piece asked, in the order asked. It is the file that was at the path at
+  // the opening, whatever is renamed over the path or removed from it
+  // meanwhile; it is let go when the caller ends what it asks or the call
+  // ends any other way.
+  rpc Open(stream OpenRequest) returns (stream Opened);
+  // A directory opened once and listed a page at a time, as the caller asks
+  // for one: first the directory's entry, then for each page asked at most
+  // as many of its entries as asked (and at most 100), none given twice; an
+  // empty page is its end. Nothing is sent but what is asked, so a caller
+  // that waits holds nothing in the way. The directory is held, and counted
+  // with the files Open holds, until the caller ends what it asks, the call
+  // ends any other way, or no page is asked for so long; a page asked after
+  // that fails.
+  rpc Browse(stream BrowseRequest) returns (stream Browsed);
+  // Changes what is said of what is at the path, a symlink followed, as the
+  // user asking may: each field given is changed and nothing else, in the
+  // order size, mode, owner, times, and the entry is answered as it then is.
+  // What the user may not change is Denied; a size is for a regular file
+  // only (NotRegular, IsDirectory).
+  rpc Set(SetRequest) returns (Entry);
+}
+
+enum EntryType {
+  ENTRY_TYPE_FILE = 0;
+  ENTRY_TYPE_DIRECTORY = 1;
+  ENTRY_TYPE_SYMLINK = 2;
+  ENTRY_TYPE_OTHER = 3;
+}
+
+message Entry {
+  bytes name = 1;
+  bytes path = 2;
+  EntryType type = 3;
+  optional EntryType target = 4;
+  uint64 size = 5;
+  uint32 mode = 6;
+  google.protobuf.Timestamp modified = 7;
+  uint32 uid = 8;
+  uint32 gid = 9;
+  optional bytes symlink = 10;
+}
+
+message Chunk {
+  bytes bytes = 1;
+}
+
+message End {
+  uint64 sent = 1;
+}
+
+message Read {
+  oneof read {
+    Entry entry = 1;
+    Chunk chunk = 2;
+    End end = 3;
+  }
+}
+
+message ReadRequest {
+  bytes path = 1;
+  optional uint64 offset = 2;
+  optional uint64 length = 3;
+  optional string user = 4;
+}
+
+message WriteRequest {
+  bytes path = 1;
+  optional uint32 mode = 2;
+  optional uint64 size = 3;
+  Chunk bytes = 4;
+  optional string user = 5;
+  // The path must hold nothing when the file is put there: anything there
+  // then, however it came, refuses the write as Exists, and the file is not
+  // put. Asked by init's own callers (a gateway's exclusive open); the
+  // control API's write never asks it.
+  optional bool new = 6;
+}
+
+message StatRequest {
+  bytes path = 1;
+  optional string user = 2;
+}
+
+message ListRequest {
+  bytes path = 1;
+  optional string user = 2;
+}
+
+message MkdirRequest {
+  bytes path = 1;
+  optional uint32 mode = 2;
+  optional string user = 3;
+}
+
+message SetRequest {
+  bytes path = 1;
+  optional uint32 mode = 2;
+  optional uint64 size = 3;
+  google.protobuf.Timestamp accessed = 4;
+  google.protobuf.Timestamp modified = 5;
+  optional uint32 uid = 6;
+  optional uint32 gid = 7;
+  optional string user = 8;
+}
+
+message RemoveRequest {
+  bytes path = 1;
+  optional bool recursive = 2;
+  optional string user = 3;
+}
+
+message RemoveAnswer {
+  bytes removed = 1;
+}
+
+message RenameRequest {
+  bytes from = 1;
+  bytes to = 2;
+  optional bool overwrite = 3;
+  optional string user = 4;
+}
+
+message RealpathRequest {
+  bytes path = 1;
+  optional string user = 2;
+}
+
+message RealpathAnswer {
+  bytes path = 1;
+}
+
+message NotFound {
+  bytes path = 1;
+}
+
+message Denied {
+  bytes path = 1;
+}
+
+message Exists {
+  bytes path = 1;
+}
+
+message IsDirectory {
+  bytes path = 1;
+}
+
+message NotDirectory {
+  bytes path = 1;
+}
+
+message NotEmpty {
+  bytes path = 1;
+}
+
+message NotRegular {
+  bytes path = 1;
+}
+
+message Busy {
+  bytes path = 1;
+}
+
+message CrossDevice {
+  bytes path = 1;
+}
+
+message ReadOnly {
+  bytes path = 1;
+}
+
+message Loop {
+  bytes path = 1;
+}
+
+message TooLong {
+  bytes path = 1;
+}
+
+message BadPath {}
+
+message NoSuchUser {
+  string user = 1;
+}
+
+message SizeMismatch {
+  uint64 said = 1;
+  uint64 arrived = 2;
+}
+
+message NoSpace {
+  bytes path = 1;
+}
+
+message IoError {
+  bytes path = 1;
+}
+
+message OpenStart {
+  bytes path = 1;
+  optional string user = 2;
+}
+
+// A piece of an opened file: at most `length` bytes from `offset`, fewer at
+// the file's end, none past it.
+message Piece {
+  uint64 offset = 1;
+  uint64 length = 2;
+}
+
+message OpenRequest {
+  oneof request {
+    OpenStart start = 1;
+    Piece piece = 2;
+  }
+}
+
+// The bytes of a piece of an opened file, with the offset it was asked at:
+// an answer is the piece asked, never the one before it.
+message PieceRead {
+  uint64 offset = 1;
+  bytes bytes = 2;
+}
+
+message Opened {
+  oneof opened {
+    Entry entry = 1;
+    PieceRead piece = 2;
+  }
+}
+
+message BrowseStart {
+  bytes path = 1;
+  optional string user = 2;
+}
+
+// A page of a directory being browsed: at most `most` of its entries.
+message PageAsk {
+  uint32 most = 1;
+}
+
+message BrowseRequest {
+  oneof request {
+    BrowseStart start = 1;
+    PageAsk page = 2;
+  }
+}
+
+message Page {
+  repeated Entry entries = 1;
+}
+
+message Browsed {
+  oneof browsed {
+    Entry directory = 1;
+    Page page = 2;
+  }
+}

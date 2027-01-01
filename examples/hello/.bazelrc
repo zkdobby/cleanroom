@@ -1,0 +1,8 @@
+# Run every action on cleanroomd: each one in a fresh virtax machine.
+build:cleanroom --remote_executor=grpc://127.0.0.1:8980
+build:cleanroom --remote_default_exec_properties=container-image=docker://10.0.2.2:5000/cleanroom/toolchain:ubuntu24.04
+build:cleanroom --jobs=64
+build:cleanroom --remote_timeout=600
+# Actions see the same PATH on every machine, whatever the client's PATH is.
+build:cleanroom --incompatible_strict_action_env
+test:cleanroom --test_output=errors

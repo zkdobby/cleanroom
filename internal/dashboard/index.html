@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>cleanroom</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e6e8ee; --dim:#8a93a6;
+          --fork:#f0b429; --idle:#3b82f6; --run:#22c55e; --fail:#ef4444; --gone:#2a2f3a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+  header { display:flex; align-items:baseline; gap:16px; padding:18px 24px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:20px; letter-spacing:.3px; }
+  header span { color:var(--dim); }
+  main { display:grid; grid-template-columns: 1.3fr 1fr; gap:16px; padding:16px 24px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .panel h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.8px; color:var(--dim); font-weight:600; }
+  .stats { display:grid; grid-template-columns: repeat(6, 1fr); gap:12px; grid-column: 1 / -1; }
+  .stat b { display:block; font-size:26px; font-variant-numeric: tabular-nums; }
+  .stat small { color:var(--dim); }
+  #machines { display:flex; flex-wrap:wrap; gap:6px; min-height:120px; align-content:flex-start; }
+  .m { width:84px; height:52px; border-radius:6px; padding:5px 6px; font:11px/1.25 ui-monospace, monospace;
+       background:var(--gone); color:#0b0d11; overflow:hidden; transition: background .25s, opacity .6s; }
+  .m.fork { background:var(--fork); } .m.idle { background:var(--idle); color:#fff; }
+  .m.run { background:var(--run); } .m.fail { background:var(--fail); color:#fff; }
+  .m.gone { background:var(--gone); opacity:.45; color:var(--dim); }
+  .legend { display:flex; gap:14px; margin-top:10px; color:var(--dim); font-size:12px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:-1px; }
+  table { width:100%; border-collapse:collapse; font:12px/1.4 ui-monospace, monospace; }
+  td { padding:3px 6px; border-bottom:1px solid var(--line); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:280px; }
+  td.num { text-align:right; color:var(--dim); }
+  #log { max-height: 520px; overflow:auto; }
+  .ok { color:var(--run); } .bad { color:var(--fail); } .hit { color:var(--idle); }
+  #template { color:var(--dim); font:12px/1.5 ui-monospace, monospace; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<header><h1>cleanroom</h1><span>every build action in its own virtax machine, started from a warm point</span></header>
+<main>
+  <section class="panel stats">
+    <div class="stat"><b id="s-run">0</b><small>actions run</small></div>
+    <div class="stat"><b id="s-hit">0</b><small>action cache hits</small></div>
+    <div class="stat"><b id="s-forks">0</b><small>machines forked</small></div>
+    <div class="stat"><b id="s-fork">none</b><small>median fork, ms</small></div>
+    <div class="stat"><b id="s-busy">0</b><small>running now</small></div>
+    <div class="stat"><b id="s-fail">0</b><small>failed actions</small></div>
+  </section>
+  <section class="panel">
+    <h2>Build machines</h2>
+    <div id="machines"></div>
+    <div class="legend"><span><i style="background:var(--fork)"></i>starting from the point</span>
+      <span><i style="background:var(--idle)"></i>warm, waiting</span>
+      <span><i style="background:var(--run)"></i>running an action</span>
+      <span><i style="background:var(--gone)"></i>removed</span></div>
+    <h2 style="margin-top:18px">Template</h2>
+    <div id="template"></div>
+  </section>
+  <section class="panel">
+    <h2>Actions</h2>
+    <div id="log"><table><tbody id="rows"></tbody></table></div>
+  </section>
+</main>
+<script>
+const tiles = new Map(), forks = [];
+let ran = 0, hits = 0, failed = 0, busy = 0, server = '', lastAt = '';
+const $ = id => document.getElementById(id);
+function tile(id) {
+  let t = tiles.get(id);
+  if (!t) {
+    t = document.createElement('div'); t.className = 'm fork';
+    t.innerHTML = `<div>${id.slice(4, 12)}</div><div class="what"></div>`;
+    $('machines').prepend(t); tiles.set(id, t);
+    if (tiles.size > 120) { const [old] = tiles.keys(); tiles.get(old).remove(); tiles.delete(old); }
+  }
+  return t;
+}
+function median(a) { if (!a.length) return 'none'; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)].toFixed(0); }
+function row(cells, cls) {
+  const tr = document.createElement('tr'); if (cls) tr.className = cls;
+  tr.innerHTML = cells.map(([v, c]) => `<td class="${c || ''}">${v}</td>`).join('');
+  const rows = $('rows'); rows.prepend(tr); while (rows.children.length > 300) rows.lastChild.remove();
+}
+function draw() {
+  $('s-run').textContent = ran; $('s-hit').textContent = hits; $('s-forks').textContent = forks.length;
+  $('s-fork').textContent = median(forks.slice(-200)); $('s-busy').textContent = busy; $('s-fail').textContent = failed;
+}
+const es = new EventSource('/events');
+es.onmessage = m => {
+  const e = JSON.parse(m.data);
+  // A stream opened again replays what this page has seen already.
+  if (e.kind !== 'hello') { if (e.at <= lastAt) return; lastAt = e.at; }
+  switch (e.kind) {
+    case 'hello':
+      if (server && server !== e.text) { tiles.clear(); forks.length = 0; ran = hits = failed = busy = 0;
+        $('machines').innerHTML = ''; $('rows').innerHTML = ''; $('template').textContent = ''; lastAt = ''; }
+      server = e.text; break;
+    case 'template': $('template').textContent += `\n${new Date(e.at).toLocaleTimeString()}  ${e.text}`; break;
+    case 'fork': { const t = tile(e.machine); t.className = 'm idle'; t.querySelector('.what').textContent = `${e.ms.toFixed(0)} ms`; forks.push(e.ms); break; }
+    case 'run': { const t = tile(e.machine); t.className = 'm run'; t.querySelector('.what').textContent = (e.text || '').split('/').pop(); busy++; break; }
+    case 'done': {
+      const t = tile(e.machine), f = e.fields || {}; busy = Math.max(0, busy - 1); ran++;
+      if (f.exit !== '0') { failed++; t.className = 'm fail'; }
+      row([[new Date(e.at).toLocaleTimeString(), 'num'], [e.machine.slice(0, 12)], [`exit ${f.exit}`, f.exit === '0' ? 'ok' : 'bad'],
+           [`fetch ${f.fetch} ms`, 'num'], [`run ${f.run} ms`, 'num'], [`up ${f.upload} ms`, 'num'], [`${e.ms.toFixed(0)} ms`, 'num']]);
+      break; }
+    case 'discard': { const t = tiles.get(e.machine); if (t) { t.classList.add('gone'); } break; }
+    case 'cached': hits++; row([[new Date(e.at).toLocaleTimeString(), 'num'], ['action cache'], ['hit', 'hit'], [(e.action || '').slice(0, 12)]]); break;
+    case 'resize': { const t = tiles.get(e.machine); if (t) t.querySelector('.what').textContent = e.text; break; }
+    case 'grow': case 'retry': row([[new Date(e.at).toLocaleTimeString(), 'num'], [(e.machine || '').slice(0, 12)], [e.kind, 'hit'], [e.text || '']]); break;
+    case 'error': row([[new Date(e.at).toLocaleTimeString(), 'num'], [e.machine || ''], ['error', 'bad'], [e.text || '']]); break;
+  }
+  draw();
+};
+</script>
+</body>
+</html>

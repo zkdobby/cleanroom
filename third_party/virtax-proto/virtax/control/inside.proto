@@ -1,0 +1,221 @@
+syntax = "proto3";
+
+package virtax.control.inside;
+
+import "google/protobuf/timestamp.proto";
+import "virtax/machine/model.proto";
+import "virtax/cluster/cluster.proto";
+
+service Inside {
+  rpc Exec(stream ExecRequest) returns (stream Written);
+  rpc Join(stream JoinRequest) returns (stream Written);
+  rpc Tunnel(stream TunnelRequest) returns (stream Chunk);
+  rpc Logs(LogsRequest) returns (stream Line);
+  // One call to an operation of a guest service the machine has: the first message starts it.
+  // Each chunk after it is one whole message of the request, and each chunk answered one of
+  // the answer; a call with no chunk said has no message, and an operation that takes one
+  // empty message is called with one chunk of no bytes.
+  rpc Call(stream CallRequest) returns (stream Chunk);
+  rpc Environment(EnvironmentRequest) returns (virtax.cluster.Placed);
+  rpc Services(ServicesRequest) returns (virtax.cluster.Placed);
+}
+
+message Chunk {
+  bytes bytes = 1;
+  // This direction of a tunnel is over: its sender sends nothing more, and
+  // this chunk carries no bytes. Said only to a caller that asked for halves,
+  // and by such a caller.
+  bool ended = 2;
+  // What the caller sends was cut short (a read of its own side failed): the
+  // tunnel's failure, never its end. The machine's end is reset, not told an
+  // end; a unix socket, which has no reset, is closed, which its peer reads
+  // as an end. This chunk carries no bytes. Said only by a caller that asked
+  // for halves; a build before it reads an empty chunk, and the end after.
+  bool cut = 3;
+}
+
+message Terminal {
+  uint32 columns = 1;
+  uint32 rows = 2;
+}
+
+message Exec {
+  repeated string command = 1;
+  optional string cwd = 2;
+  map<string, string> env = 3;
+  optional string user = 4;
+  Terminal terminal = 5;
+  optional uint64 timeout = 6;
+  // A name the caller gives a kept command, by which it is joined again.
+  optional string as = 7;
+  // Leave the command running when whoever asked for it goes away.
+  optional bool keep = 8;
+}
+
+message Resize {
+  uint32 columns = 1;
+  uint32 rows = 2;
+}
+
+enum Signal {
+  SIGNAL_INT = 0;
+  SIGNAL_TERM = 1;
+  SIGNAL_KILL = 2;
+  SIGNAL_HUP = 3;
+}
+
+message Typed {
+  oneof typed {
+    bytes bytes = 1;
+    Resize resize = 2;
+    Signal signal = 3;
+    bool end = 4;
+  }
+}
+
+message Exited {
+  oneof exited {
+    int32 code = 1;
+    string signal = 2;
+  }
+}
+
+message Written {
+  oneof written {
+    bytes output = 1;
+    bytes errors = 2;
+    Exited exited = 3;
+    Taken taken = 4;
+    // The first thing said to a join.
+    Joined joined = 5;
+    // Said to a join right after joined, only when what the caller had not
+    // yet had of what the command wrote is no longer all kept: so many bytes
+    // of it are gone, and what follows is not whole.
+    uint64 missed = 6;
+  }
+}
+
+// The last thing said to the caller that had a kept command, when another
+// caller joins it: the command runs on.
+message Taken {}
+
+// The first thing said to a join: how many bytes of what was typed the
+// command has read, so that the caller types again from there and nothing
+// typed is lost or given twice.
+message Joined {
+  uint64 read = 1;
+}
+
+message Line {
+  enum Stream {
+    STREAM_OUTPUT = 0;
+    STREAM_ERRORS = 1;
+  }
+  google.protobuf.Timestamp at = 1;
+  Stream stream = 2;
+  string line = 3;
+}
+
+message ExecStart {
+  string machine = 1;
+  Exec exec = 2;
+}
+
+message ExecRequest {
+  oneof request {
+    ExecStart start = 1;
+    Typed typed = 2;
+  }
+}
+
+message JoinStart {
+  string machine = 1;
+  // The name the kept command was given with as.
+  string exec = 2;
+  // How many bytes of what the command wrote the caller has had so far,
+  // output and errors together: with it the join goes on exactly after them.
+  optional uint64 had = 3;
+}
+
+message JoinRequest {
+  oneof request {
+    JoinStart start = 1;
+    Typed typed = 2;
+  }
+}
+
+message ExecNameTaken {
+  string exec = 1;
+}
+
+message NoSuchExec {
+  string exec = 1;
+}
+
+message Port {
+  uint32 port = 1;
+  optional string address = 2;
+}
+
+message TunnelStart {
+  string machine = 1;
+  oneof to {
+    Port port = 2;
+    string socket = 3;
+  }
+  // The caller ends each direction by itself and reads when the far end has
+  // ended its own: only such a caller is told (a chunk that says ended) and
+  // has what it still sends reach the far end. Without it the tunnel is over
+  // as soon as the far end has ended what it sends, as it was before.
+  optional bool halves = 4;
+}
+
+message TunnelRequest {
+  oneof request {
+    TunnelStart start = 1;
+    Chunk chunk = 2;
+  }
+}
+
+message LogsRequest {
+  string machine = 1;
+  optional bool follow = 2;
+  optional uint32 tail = 3;
+}
+
+message CallStart {
+  string machine = 1;
+  string service = 2;
+  string method = 3;
+}
+
+message CallRequest {
+  oneof request {
+    CallStart start = 1;
+    Chunk chunk = 2;
+  }
+}
+
+message EnvironmentRequest {
+  string machine = 1;
+  virtax.machine.Environment environment = 2;
+}
+
+message ServicesRequest {
+  string machine = 1;
+  repeated virtax.machine.UsesService services = 2;
+}
+
+message Unreachable {
+  string machine = 1;
+}
+
+message NoSuchUser {
+  string user = 1;
+}
+
+message NothingListens {}
+
+message NoSuchService {
+  string service = 1;
+}

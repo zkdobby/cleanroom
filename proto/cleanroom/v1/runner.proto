@@ -1,0 +1,74 @@
+// The runner's own operations: cleanroomd calls them through the virtax control API
+// (Inside/Call) on the guest service `cleanroom-runner` inside each build machine.
+syntax = "proto3";
+
+package cleanroom.v1;
+
+option go_package = "cleanroom/internal/runnerpb/cleanroom/v1;runnerv1";
+
+service Runner {
+  // Answers once the runner can take an action.
+  rpc Ping(PingRequest) returns (PingAnswer);
+  // Runs one action and answers with its result. A runner runs one action in its life:
+  // cleanroomd removes the machine afterwards.
+  rpc Run(RunRequest) returns (RunAnswer);
+  // Runs a command to warm the machine before its point is captured, so the programs and
+  // files it reads are in memory in every machine started from the point.
+  rpc Warm(WarmRequest) returns (WarmAnswer);
+}
+
+message PingRequest {}
+
+message PingAnswer {
+  // The machine init named in Configure.
+  string machine = 1;
+  // The hooks the runner has been told of, in order, such as "after-start-from-point".
+  repeated string told = 2;
+  // Nanoseconds since the runner process started.
+  int64 up_nanos = 3;
+}
+
+message RunRequest {
+  // The action's digest, as "hash/size".
+  string action_digest = 1;
+  // A build.bazel.remote.execution.v2.Action, serialized.
+  bytes action = 2;
+  // A build.bazel.remote.execution.v2.Command, serialized.
+  bytes command = 3;
+  // Every build.bazel.remote.execution.v2.Directory of the input root, serialized, the root first.
+  repeated bytes directories = 4;
+  // What the runner shows the cache to read the action's files and write its outputs.
+  string grant = 5;
+  // The cache's address, such as "http://169.254.77.1".
+  string cache = 6;
+  // Inputs no larger than this are sent in `inline_files`, to save a round trip.
+  map<string, bytes> inline_files = 7;
+}
+
+message RunAnswer {
+  // A build.bazel.remote.execution.v2.ActionResult, serialized, when the command ran.
+  bytes result = 1;
+  // Why the runner could not run the command, when it could not.
+  string failure = 2;
+  // How long each step took inside the machine, in nanoseconds.
+  int64 fetch_nanos = 3;
+  int64 run_nanos = 4;
+  int64 upload_nanos = 5;
+  int64 fetched_bytes = 6;
+  int64 fetched_files = 7;
+  // How many processes the machine's kernel killed for lack of memory while the command ran.
+  int64 oom_kills = 8;
+  // The memory the machine's kernel saw, in bytes, when the command started.
+  int64 memory_total = 9;
+  // The runner ended the command because the machine ran out of memory without a kill.
+  bool thrashed = 10;
+}
+
+message WarmRequest {
+  repeated string command = 1;
+}
+
+message WarmAnswer {
+  int32 exit_code = 1;
+  bytes output = 2;
+}

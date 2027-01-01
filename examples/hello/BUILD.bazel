@@ -1,0 +1,45 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "hello",
+    srcs = ["main.cc"],
+    deps = ["//greet"],
+)
+
+# Each of these actions writes the name of the machine it ran in. Run remotely on cleanroomd,
+# the eight files name eight different machines.
+[genrule(
+    name = "where_%d" % i,
+    outs = ["where_%d.txt" % i],
+    cmd = "echo \"action %d ran in $$(hostname), kernel $$(uname -r)\" > $@" % i,
+) for i in range(8)]
+
+# A build machine reaches nothing outside its network.
+genrule(
+    name = "egress",
+    outs = ["egress.txt"],
+    cmd = "(timeout 3 bash -c 'echo > /dev/tcp/1.1.1.1/443' 2>/dev/null && echo 'reached 1.1.1.1:443' || echo 'no route out: 1.1.1.1:443 is blocked') > $@",
+)
+
+# Needs 3 GiB. In a 2 GiB machine the kernel kills it, and cleanroomd runs it again in a
+# machine from the same point, grown to 4 GiB while it runs.
+genrule(
+    name = "hungry",
+    outs = ["hungry.txt"],
+    cmd = "python3 -c 'x = [bytes([1]) * (64 << 20) for _ in range(48)]; print(\"held\", 64 * len(x), \"MiB\")' > $@",
+)
+
+# Asks the cache on the worker for a blob with a grant it made up. The cache asks the worker who
+# is calling and refuses.
+genrule(
+    name = "snoop",
+    outs = ["snoop.txt"],
+    cmd = "exec 3<>/dev/tcp/169.254.77.1/80; " +
+          "printf 'GET /cas/2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824/5 HTTP/1.0\\r\\nCleanroom-Grant: made-up\\r\\n\\r\\n' >&3; " +
+          "cat <&3 | sed -n '1p;$$p' > $@",
+)
+
+filegroup(
+    name = "where",
+    srcs = [":where_%d" % i for i in range(8)],
+)
