@@ -190,17 +190,24 @@ func (c *Client) Fork(ctx context.Context, point *modelpb.Point, name string, la
 	if boot == "" {
 		return nil, fmt.Errorf("point %s has no boot disk", point.Id)
 	}
-	copied, err := c.Disk.Copy(c.Ctx(ctx), &diskpb.CopyRequest{Disk: boot, Described: Described(name+"-boot", labels)})
+	// 1. An instant copy-on-write copy of the point's boot disk.
+	copied, err := c.Disk.Copy(c.Ctx(ctx), &diskpb.CopyRequest{
+		Disk:      boot,
+		Described: Described(name+"-boot", labels),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("copying the boot disk of %s: %w", point.Id, err)
 	}
+	// 2. A machine from the point and the copy: it starts with the point's memory.
+	from := &modelpb.FromPoint{Point: point.Id, Disk: copied.Id}
 	m, err := c.Machine.Create(c.Ctx(ctx), &machinepb.CreateRequest{
-		Start:     &modelpb.Start{From: &modelpb.Start_Point{Point: &modelpb.FromPoint{Point: point.Id, Disk: copied.Id}}},
+		Start:     &modelpb.Start{From: &modelpb.Start_Point{Point: from}},
 		Described: Described(name, labels),
 		Devices:   devices,
 	})
 	if err != nil {
-		c.Disk.Remove(c.Ctx(context.WithoutCancel(ctx)), &diskpb.RemoveRequest{Disk: copied.Id})
+		keep := context.WithoutCancel(ctx)
+		c.Disk.Remove(c.Ctx(keep), &diskpb.RemoveRequest{Disk: copied.Id})
 		return nil, fmt.Errorf("starting a machine from %s: %w", point.Id, err)
 	}
 	return m, nil

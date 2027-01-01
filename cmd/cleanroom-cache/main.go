@@ -151,20 +151,24 @@ func digestOf(r *http.Request) (*repb.Digest, error) {
 
 // authorize finds the caller's grant and checks it is the caller's.
 func (c *cache) authorize(r *http.Request) (*grant.Grant, *caller, int, error) {
+	// The machine behind the connection, as the worker's WhoIs named it.
 	who, _ := r.Context().Value(callerKey{}).(*caller)
 	if who == nil {
-		return nil, nil, http.StatusForbidden, errors.New("the caller is no machine on this worker")
+		err := errors.New("the caller is no machine on this worker")
+		return nil, nil, http.StatusForbidden, err
 	}
 	token := r.Header.Get(grant.Header)
 	if token == "" {
 		return nil, who, http.StatusUnauthorized, errors.New("no grant")
 	}
+	// cleanroomd knows every grant it gave: one machine, one action's files.
 	g, err := c.grant(r.Context(), token)
 	if err != nil {
 		return nil, who, http.StatusForbidden, err
 	}
 	if g.Machine != who.machine {
-		return nil, who, http.StatusForbidden, fmt.Errorf("the grant is for %s, and %s (%s) calls", g.Machine, who.machine, who.name)
+		err := fmt.Errorf("the grant is for %s, and %s calls", g.Machine, who.machine)
+		return nil, who, http.StatusForbidden, err
 	}
 	return g, who, 0, nil
 }
