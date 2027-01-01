@@ -2,6 +2,7 @@
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0F766E,100:2563EB&height=200&section=header&text=cleanroom&fontSize=60&fontColor=ffffff&animation=fadeIn&desc=Every%20build%20action%20in%20a%20fresh%20virtax%20machine&descAlignY=62&descSize=18" alt="cleanroom banner" width="100%"/>
 
+<a href="https://youtu.be/ooa7e3W1e6Q"><img src="https://img.shields.io/badge/Demo_video-Watch-2563EB?style=for-the-badge&logo=youtube&logoColor=white" alt="Demo video"/></a>
 <a href="https://virtax.dev/hackathon/"><img src="https://img.shields.io/badge/virtax_holiday_hackathon-2026-F59E0B?style=for-the-badge" alt="virtax holiday hackathon"/></a>
 <img src="https://img.shields.io/badge/License-Apache--2.0-555555?style=for-the-badge" alt="License"/>
 
@@ -10,6 +11,8 @@
 <img src="docs/dashboard.png" alt="The cleanroom dashboard during a build of abseil-cpp" width="85%"/>
 
 </div>
+
+The [demo video](https://youtu.be/ooa7e3W1e6Q) (2 minutes 49 seconds) shows every part below running on a one-node virtax cluster.
 
 ## The problem
 
